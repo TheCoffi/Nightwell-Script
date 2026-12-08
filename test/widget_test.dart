@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(const ScriptApp());
     await tester.pumpAndSettle();
     expect(find.text('Nightwell Script'), findsOneWidget);
-    expect(find.text('Экспорт PDF'), findsOneWidget);
+    expect(find.text('Редактор'), findsOneWidget);
     expect(find.text('Почерк'), findsOneWidget);
   });
 }
