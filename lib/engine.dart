@@ -171,95 +171,7 @@ class LetterJoin {
   Path get path=>Path()..moveTo(start.dx,start.dy)..cubicTo(control1.dx,control1.dy,control2.dx,control2.dy,end.dx,end.dy);
 }
 
-final _letter=RegExp(r'^[а-яёА-ЯЁa-zA-Z]
-  canvas.save();
-  canvas.scale(size.width/paperWidth,size.height/paperHeight);
-  canvas.clipRect(const Rect.fromLTWH(0,0,paperWidth,paperHeight));
-  canvas.drawColor(Colors.white,BlendMode.src);
-  if(paper.grid){
-    final pen=Paint()..color=const Color(0xffbad1e8)..strokeWidth=.13;
-    for(double x=0;x<=paperWidth;x+=paper.cell)canvas.drawLine(Offset(x,0),Offset(x,paperHeight),pen);
-    for(double y=0;y<=paperHeight;y+=paper.cell)canvas.drawLine(Offset(0,y),Offset(paperWidth,y),pen);
-  }
-  if(paper.grid && paper.margin)canvas.drawLine(const Offset(15,0),const Offset(15,paperHeight),Paint()..color=const Color(0xffd68c92)..strokeWidth=.22);
-  // Paint bridges first so the letter strokes cover both endpoints.
-  for(int i=1;i<marks.length;i++){
-    final join=letterJoin(marks[i-1],marks[i],paper);
-    if(join==null)continue;
-    canvas.drawPath(join.path,Paint()..color=paper.ink..style=PaintingStyle.stroke..strokeWidth=join.weight..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
-  }
-  for(final m in marks){
-    canvas.save();canvas.translate(m.x,m.y);canvas.rotate(m.angle);
-    if(m.glyph!=null){
-      final geometry=GlyphGeometry.of(m)!;
-      final pen=Paint()..color=paper.ink..style=PaintingStyle.stroke..strokeWidth=m.weight..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round;
-      Offset transform(Offset p)=>geometry.local(p);
-      for(final stroke in m.glyph!){
-        if(stroke.isEmpty)continue;
-        final p=Path()..moveTo(transform(stroke.first).dx,transform(stroke.first).dy);
-        for(int i=1;i<stroke.length;i++){
-          final a=transform(stroke[i-1]),b=transform(stroke[i]);
-          final mid=(a+b)/2;
-          p.quadraticBezierTo(a.dx,a.dy,mid.dx,mid.dy);
-        }
-        final end=transform(stroke.last);p.lineTo(end.dx,end.dy);
-        if(stroke.length==1){canvas.drawCircle(end,m.weight/2,Paint()..color=paper.ink);}
-        else{canvas.drawPath(p,pen);}
-      }
-    }else{
-      final tp=TextPainter(text:TextSpan(text:m.char,style:TextStyle(color:paper.ink,fontSize:m.h,fontStyle:FontStyle.italic)),textDirection:TextDirection.ltr)..layout();
-      tp.paint(canvas,Offset(0,-tp.height*.8));
-    }
-    canvas.restore();
-  }
-  canvas.restore();
-}
-
-class PagePainter extends CustomPainter {
-  final List<Mark> marks;
-  final Paper paper;
-  PagePainter(this.marks,this.paper);
-  @override void paint(Canvas canvas,Size size)=>paintPaper(canvas,size,marks,paper);
-  @override bool shouldRepaint(covariant PagePainter oldDelegate)=>true;
-}
-
-Future<ui.Image> rasterPage(List<Mark> marks,Paper paper,{int dpi=300}) async {
-  final w=(paperWidth/25.4*dpi).round(),h=(paperHeight/25.4*dpi).round();
-  final recorder=ui.PictureRecorder();
-  paintPaper(Canvas(recorder),Size(w.toDouble(),h.toDouble()),marks,paper);
-  final picture=recorder.endRecording();
-  try{return await picture.toImage(w,h);}finally{picture.dispose();}
-}
-
-Map<String,dynamic> encodeProfile(Profile profile)=>profile.map((c,variants)=>MapEntry(c,variants.map((g)=>g.map((s)=>s.map((p)=>[p.dx,p.dy]).toList()).toList()).toList()));
-
-Profile decodeProfile(dynamic data){
-  if(data is! Map || data.length>500)throw const FormatException('Неверный профиль');
-  final result=<String,List<Glyph>>{};
-  for(final e in data.entries){
-    if(e.key is! String || (e.key as String).characters.length!=1 || e.value is! List || (e.value as List).length>100)throw const FormatException('Неверный символ');
-    final variants=<Glyph>[];
-    for(final g in e.value as List){
-      if(g is! List || g.isEmpty || g.length>100)throw const FormatException('Неверный образец');
-      final strokes=<Stroke>[];
-      for(final s in g){
-        if(s is! List || s.isEmpty || s.length>5000)throw const FormatException('Неверный штрих');
-        final points=<Offset>[];
-        for(final p in s){
-          if(p is! List || p.length!=2 || p[0] is! num || p[1] is! num)throw const FormatException('Неверная точка');
-          final x=(p[0] as num).toDouble(),y=(p[1] as num).toDouble();
-          if(!x.isFinite || !y.isFinite || x<0 || x>1 || y<0 || y>1)throw const FormatException('Координата вне области');
-          points.add(Offset(x,y));
-        }
-        strokes.add(points);
-      }
-      variants.add(strokes);
-    }
-    result[e.key as String]=variants;
-  }
-  return result;
-}
-);
+final _letter=RegExp(r'^[а-яёА-ЯЁa-zA-Z]$');
 /// A conservative, tangent-aware cubic bridge; null means lift the pen.
 LetterJoin? letterJoin(Mark left,Mark right,Paper paper){
   if(!paper.connect||!right.joinPrevious||!_letter.hasMatch(left.char)||!_letter.hasMatch(right.char))return null;
@@ -301,15 +213,18 @@ void paintPaper(Canvas canvas, Size size, List<Mark> marks, Paper paper){
     for(double y=0;y<=paperHeight;y+=paper.cell)canvas.drawLine(Offset(0,y),Offset(paperWidth,y),pen);
   }
   if(paper.grid && paper.margin)canvas.drawLine(const Offset(15,0),const Offset(15,paperHeight),Paint()..color=const Color(0xffd68c92)..strokeWidth=.22);
+  // Paint bridges first so the letter strokes cover both endpoints.
+  for(int i=1;i<marks.length;i++){
+    final join=letterJoin(marks[i-1],marks[i],paper);
+    if(join==null)continue;
+    canvas.drawPath(join.path,Paint()..color=paper.ink..style=PaintingStyle.stroke..strokeWidth=join.weight..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
+  }
   for(final m in marks){
     canvas.save();canvas.translate(m.x,m.y);canvas.rotate(m.angle);
     if(m.glyph!=null){
-      final all=m.glyph!.expand((s)=>s).toList();
-      final minX=all.map((p)=>p.dx).reduce(math.min);
-      final maxX=all.map((p)=>p.dx).reduce(math.max);
-      final range=math.max(.15,maxX-minX);
+      final geometry=GlyphGeometry.of(m)!;
       final pen=Paint()..color=paper.ink..style=PaintingStyle.stroke..strokeWidth=m.weight..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round;
-      Offset transform(Offset p)=>Offset((p.dx-minX)/range*(m.w-.4),(p.dy-.8)*m.h*1.35);
+      Offset transform(Offset p)=>geometry.local(p);
       for(final stroke in m.glyph!){
         if(stroke.isEmpty)continue;
         final p=Path()..moveTo(transform(stroke.first).dx,transform(stroke.first).dy);
