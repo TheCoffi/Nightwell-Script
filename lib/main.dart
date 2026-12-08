@@ -30,11 +30,11 @@ class _StudioState extends State<Studio>{
   final text=TextEditingController(text:'Мой рукописный текст');
   Profile profile={};
   int seed=42,tab=0,page=0;
-  bool grid=true,margin=true,busy=false,loaded=false;
+  bool grid=true,margin=true,connect=true,busy=false,loaded=false;
   double height=4.5,line=10,variation=.35;
   Color ink=const Color(0xff263d80);
   List<List<Mark>> pages=[[]];
-  Paper get paper=>Paper(grid:grid,margin:margin,letterHeight:height,lineHeight:line,variation:variation,ink:ink);
+  Paper get paper=>Paper(grid:grid,margin:margin,connect:connect,letterHeight:height,lineHeight:line,variation:variation,ink:ink);
   @override void initState(){super.initState();restore();text.addListener(refresh);}
   @override void dispose(){text.dispose();super.dispose();}
   Future<void> restore() async{
@@ -44,6 +44,7 @@ class _StudioState extends State<Studio>{
       if(!mounted)return;
       if(raw!=null)profile=decodeProfile(jsonDecode(raw));
       text.text=prefs.getString('draft_v1')??text.text;
+      connect=prefs.getBool('connect_v2')??true;
     }catch(e){if(mounted)notice('Не удалось загрузить профиль: $e');}
     if(mounted){loaded=true;refresh();}
   }
@@ -51,6 +52,7 @@ class _StudioState extends State<Studio>{
     final prefs=await SharedPreferences.getInstance();
     await prefs.setString('profile_v1',jsonEncode(encodeProfile(profile)));
     await prefs.setString('draft_v1',text.text);
+    await prefs.setBool('connect_v2',connect);
   }
   void refresh(){
     if(!mounted)return;
@@ -127,6 +129,7 @@ class _StudioState extends State<Studio>{
       control('Высота букв',height,3,7,(v)=>height=v),
       control('Расстояние между строками',line,8,15,(v)=>line=v),
       control('Вариативность',variation,0,1,(v)=>variation=v),
+      SwitchListTile(title:const Text('Связный почерк'),subtitle:const Text('Соединять подходящие штрихи внутри слова'),value:connect,onChanged:(v){connect=v;refresh();}),
       Wrap(spacing:8,children:[const Color(0xff263d80),const Color(0xff15151b),const Color(0xff52378b)].map((c)=>ChoiceChip(label:Icon(Icons.circle,color:c),selected:ink==c,onSelected:(_){ink=c;refresh();})).toList())
     ])),
     OutlinedButton.icon(onPressed:(){seed=math.Random().nextInt(1<<31);refresh();},icon:const Icon(Icons.shuffle),label:const Text('Новый вариант')),
@@ -148,7 +151,7 @@ class _StudioState extends State<Studio>{
     Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Твой почерк',style:Theme.of(context).textTheme.headlineSmall),
       Text('Символов: ${profile.values.where((v)=>v.isNotEmpty).length}. Образцов: ${profile.values.fold<int>(0,(a,v)=>a+v.length)}'),
-      const Text('Выбери символ и напиши его пальцем, стилусом или мышью. Желательно 10–20 образцов. Профиль хранится локально.'),
+      const Text('Выбери символ и напиши его пальцем, стилусом или мышью. Сохраняй естественные входные и выходные штрихи. Желательно 10–20 образцов. Профиль хранится локально.'),
       Wrap(spacing:8,children:[TextButton.icon(onPressed:()=>transfer(false),icon:const Icon(Icons.copy),label:const Text('Копировать профиль')),TextButton.icon(onPressed:()=>transfer(true),icon:const Icon(Icons.paste),label:const Text('Импорт'))])
     ])),
     Expanded(child:GridView.extent(maxCrossAxisExtent:86,padding:const EdgeInsets.all(12),mainAxisSpacing:8,crossAxisSpacing:8,children:alphabet.characters.map((c)=>OutlinedButton(style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(2)),onPressed:()=>capture(c),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(c,style:const TextStyle(fontSize:24)),Text('${profile[c]?.length??0}',style:const TextStyle(fontSize:11))]))).toList()))
