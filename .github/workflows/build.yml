@@ -1,0 +1,59 @@
+name: Build Nightwell Script
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: android
+            os: ubuntu-latest
+          - platform: ios
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate native runner
+        run: flutter create --no-pub --platforms=${{ matrix.platform }} --project-name nightwell_script --org fun.nightwell .
+      - run: flutter pub get
+      - run: flutter test
+      - name: Windows release
+        if: matrix.platform == 'windows'
+        run: flutter build windows --release
+      - name: Android release
+        if: matrix.platform == 'android'
+        run: flutter build apk --release
+      - name: iOS unsigned release
+        if: matrix.platform == 'ios'
+        run: flutter build ios --release --no-codesign
+      - name: Package unsigned IPA
+        if: matrix.platform == 'ios'
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr Nightwell-Script-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'windows'
+        with:
+          name: Nightwell-Script-Windows
+          path: build/windows/x64/runner/Release/
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'android'
+        with:
+          name: Nightwell-Script-Android
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'ios'
+        with:
+          name: Nightwell-Script-iOS-unsigned
+          path: Nightwell-Script-unsigned.ipa
