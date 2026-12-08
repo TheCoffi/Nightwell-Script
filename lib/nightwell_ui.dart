@@ -61,10 +61,11 @@ class NightwellHeading extends StatelessWidget{
 class NightwellPanel extends StatelessWidget{
   final Widget child;
   const NightwellPanel({super.key,required this.child});
-  @override Widget build(BuildContext context)=>Container(
-    padding:const EdgeInsets.all(16),
-    decoration:BoxDecoration(color:const Color(0xe619191d),borderRadius:BorderRadius.circular(24)),
-    child:child);
+  @override Widget build(BuildContext context)=>Material(
+    color:const Color(0xe619191d),
+    borderRadius:BorderRadius.circular(24),
+    clipBehavior:Clip.antiAlias,
+    child:Padding(padding:const EdgeInsets.all(16),child:child));
 }
 class NightwellNavigation extends StatelessWidget{
   final int index;
@@ -79,7 +80,7 @@ class NightwellNavigation extends StatelessWidget{
           const icons=[Icons.edit_note_rounded,Icons.description_outlined,Icons.gesture_rounded];
           const labels=['Редактор','Страницы','Почерк'];
           final selected=i==index;
-          return Expanded(child:Semantics(selected:selected,button:true,child:InkWell(
+          return Expanded(child:Semantics(selected:selected,button:true,child:Material(color:Colors.transparent,child:InkWell(
             borderRadius:BorderRadius.circular(24),onTap:()=>onChanged(i),
             child:AnimatedContainer(duration:const Duration(milliseconds:220),curve:Curves.easeOutCubic,
               padding:const EdgeInsets.symmetric(vertical:9),
@@ -88,7 +89,7 @@ class NightwellNavigation extends StatelessWidget{
                 Icon(icons[i],size:25,color:selected?Colors.white:Colors.white54),
                 const SizedBox(height:3),
                 Text(labels[i],style:TextStyle(fontSize:11,fontWeight:selected?FontWeight.w600:FontWeight.w400,color:selected?Colors.white:Colors.white54)),
-              ])))));
+              ]))))));
         }))))))));
 }
 class KeyboardShelf extends StatelessWidget{
