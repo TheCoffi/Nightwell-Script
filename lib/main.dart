@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'engine.dart';
+import 'nightwell_ui.dart';
 
 void main()=>runApp(const ScriptApp());
 
@@ -17,8 +18,7 @@ class ScriptApp extends StatelessWidget{
   const ScriptApp({super.key});
   @override Widget build(BuildContext context)=>MaterialApp(
     debugShowCheckedModeBanner:false,title:'Nightwell Script',
-    theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff778aff),brightness:Brightness.dark),
-      scaffoldBackgroundColor:const Color(0xff111217),inputDecorationTheme:const InputDecorationTheme(border:OutlineInputBorder())),
+    theme:nightwellTheme(),
     home:const Studio());
 }
 
@@ -28,6 +28,7 @@ class Studio extends StatefulWidget{
 }
 class _StudioState extends State<Studio>{
   final text=TextEditingController(text:'Мой рукописный текст');
+  final editorFocus=FocusNode();
   Profile profile={};
   int seed=42,tab=0,page=0;
   bool grid=true,margin=true,connect=true,busy=false,loaded=false;
@@ -36,7 +37,8 @@ class _StudioState extends State<Studio>{
   List<List<Mark>> pages=[[]];
   Paper get paper=>Paper(grid:grid,margin:margin,connect:connect,letterHeight:height,lineHeight:line,variation:variation,ink:ink);
   @override void initState(){super.initState();restore();text.addListener(refresh);}
-  @override void dispose(){text.dispose();super.dispose();}
+  @override void dispose(){editorFocus.dispose();text.dispose();super.dispose();}
+  void hideKeyboard(){FocusManager.instance.primaryFocus?.unfocus();SystemChannels.textInput.invokeMethod<void>('TextInput.hide');}
   Future<void> restore() async{
     try{
       final prefs=await SharedPreferences.getInstance();
@@ -119,11 +121,12 @@ class _StudioState extends State<Studio>{
     }catch(e){if(mounted)notice('Ошибка экспорта: $e');}
     finally{if(mounted)setState(()=>busy=false);}
   }
-  Widget section(String title,Widget child)=>Padding(padding:const EdgeInsets.only(bottom:16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(title,style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:8),child]));
-  Widget editor()=>ListView(padding:const EdgeInsets.all(16),children:[
-    section('Текст',TextField(controller:text,minLines:7,maxLines:14,maxLength:30000,decoration:const InputDecoration(hintText:'Вставь текст...'),onEditingComplete:(){save();FocusScope.of(context).unfocus();})),
+  Widget section(String title,Widget child)=>Padding(padding:const EdgeInsets.only(bottom:16),child:NightwellPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(title,style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:12),child])));
+  Widget editor()=>ListView(key:const PageStorageKey('editor'),keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.manual,padding:const EdgeInsets.fromLTRB(18,10,18,24),children:[
+    const NightwellHeading(title:'Редактор',subtitle:'Текст, бумага и оформление'),
+    section('Текст',TextField(controller:text,focusNode:editorFocus,keyboardType:TextInputType.multiline,textInputAction:TextInputAction.newline,minLines:7,maxLines:14,maxLength:30000,decoration:const InputDecoration(hintText:'Вставь текст...'),onEditingComplete:(){save();hideKeyboard();})),
     if(missing.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Text('Для ${missing.length} символов нет образцов. Они показаны обычным курсивом: ${missing.take(30).join(" ")}'))),
-    section('Лист 165 × 205 мм',Column(children:[
+    section('Бумага · 165 × 205 мм',Column(children:[
       SwitchListTile(title:const Text('Клетка 5 мм'),value:grid,onChanged:(v){grid=v;refresh();}),
       SwitchListTile(title:const Text('Отступ для поля'),value:margin,onChanged:(v){margin=v;refresh();}),
       control('Высота букв',height,3,7,(v)=>height=v),
@@ -132,41 +135,56 @@ class _StudioState extends State<Studio>{
       SwitchListTile(title:const Text('Связный почерк'),subtitle:const Text('Соединять подходящие штрихи внутри слова'),value:connect,onChanged:(v){connect=v;refresh();}),
       Wrap(spacing:8,children:[const Color(0xff263d80),const Color(0xff15151b),const Color(0xff52378b)].map((c)=>ChoiceChip(label:Icon(Icons.circle,color:c),selected:ink==c,onSelected:(_){ink=c;refresh();})).toList())
     ])),
-    OutlinedButton.icon(onPressed:(){seed=math.Random().nextInt(1<<31);refresh();},icon:const Icon(Icons.shuffle),label:const Text('Новый вариант')),
+    OutlinedButton.icon(onPressed:(){seed=math.Random().nextInt(1<<31);refresh();},icon:const Icon(Icons.shuffle_rounded),label:const Text('Новый вариант')),
     const SizedBox(height:8),
     FilledButton.icon(onPressed:busy?null:()=>output(false),icon:const Icon(Icons.picture_as_pdf),label:const Text('Экспорт PDF')),
     OutlinedButton.icon(onPressed:busy?null:()=>output(true),icon:const Icon(Icons.print),label:const Text('Печать')),
-    if(busy)const LinearProgressIndicator(),
+    if(busy)const Padding(padding:EdgeInsets.symmetric(vertical:10),child:LinearProgressIndicator()),
     const Text('Для печати на готовой клетчатой бумаге отключи клетку. Выбери размер бумаги и масштаб 100% в настройках принтера.',style:TextStyle(color:Colors.white54))
   ]);
-  Widget control(String name,double value,double min,double max,void Function(double) change)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$name: ${value.toStringAsFixed(1)}'),Slider(value:value,min:min,max:max,onChanged:(v){change(v);refresh();})]);
+  Widget control(String name,double value,double min,double max,void Function(double) change)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Row(children:[Expanded(child:Text(name)),Text(value.toStringAsFixed(1),style:const TextStyle(color:Colors.white54,fontFeatures:[ui.FontFeature.tabularFigures()]))]),
+    Slider(value:value,min:min,max:max,onChanged:(v){change(v);refresh();})]);
   Widget preview()=>Column(children:[
     Padding(padding:const EdgeInsets.all(12),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
       IconButton(onPressed:page>0?()=>setState(()=>page--):null,icon:const Icon(Icons.chevron_left)),
       Text('Страница ${page+1} / ${pages.length}'),
       IconButton(onPressed:page+1<pages.length?()=>setState(()=>page++):null,icon:const Icon(Icons.chevron_right))])),
-    Expanded(child:Padding(padding:const EdgeInsets.fromLTRB(12,0,12,16),child:Center(child:AspectRatio(aspectRatio:paperWidth/paperHeight,child:InteractiveViewer(minScale:1,maxScale:4,child:CustomPaint(painter:PagePainter(pages[page],paper),size:const Size(paperWidth,paperHeight)))))))
+    Expanded(child:Padding(padding:const EdgeInsets.fromLTRB(18,0,18,20),child:Center(child:AspectRatio(aspectRatio:paperWidth/paperHeight,child:DecoratedBox(decoration:BoxDecoration(borderRadius:BorderRadius.circular(9),boxShadow:const [BoxShadow(color:Colors.black54,blurRadius:32,offset:Offset(0,12))]),child:ClipRRect(borderRadius:BorderRadius.circular(9),child:InteractiveViewer(minScale:1,maxScale:4,child:CustomPaint(painter:PagePainter(pages[page],paper),size:const Size(paperWidth,paperHeight)))))))))
   ]);
   Widget profiles()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Твой почерк',style:Theme.of(context).textTheme.headlineSmall),
+      const NightwellHeading(title:'Твой почерк',subtitle:'Персональный профиль'),
       Text('Символов: ${profile.values.where((v)=>v.isNotEmpty).length}. Образцов: ${profile.values.fold<int>(0,(a,v)=>a+v.length)}'),
-      const Text('Выбери символ и напиши его пальцем, стилусом или мышью. Сохраняй естественные входные и выходные штрихи. Желательно 10–20 образцов. Профиль хранится локально.'),
+      const SizedBox(height:8),
+      const Text('Напиши каждый символ пальцем, стилусом или мышью. Сохраняй естественные входные и выходные штрихи. Желательно 10–20 образцов.',style:TextStyle(color:Colors.white60)),
       Wrap(spacing:8,children:[TextButton.icon(onPressed:()=>transfer(false),icon:const Icon(Icons.copy),label:const Text('Копировать профиль')),TextButton.icon(onPressed:()=>transfer(true),icon:const Icon(Icons.paste),label:const Text('Импорт'))])
     ])),
     Expanded(child:GridView.extent(maxCrossAxisExtent:86,padding:const EdgeInsets.all(12),mainAxisSpacing:8,crossAxisSpacing:8,children:alphabet.characters.map((c)=>OutlinedButton(style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(2)),onPressed:()=>capture(c),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(c,style:const TextStyle(fontSize:24)),Text('${profile[c]?.length??0}',style:const TextStyle(fontSize:11))]))).toList()))
   ]);
-  @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('Nightwell Script'),actions:[IconButton(tooltip:'Сохранить',onPressed:!loaded?null:()async{try{await save();if(mounted)notice('Сохранено');}catch(e){if(mounted)notice('$e');}},icon:const Icon(Icons.save_outlined))]),
-    body:!loaded?const Center(child:CircularProgressIndicator()):LayoutBuilder(builder:(context,box){
-      if(box.maxWidth>=850)return Row(children:[SizedBox(width:360,child:tab==2?profiles():editor()),const VerticalDivider(width:1),Expanded(child:preview())]);
-      return IndexedStack(index:tab,children:[editor(),preview(),profiles()]);
-    }),
-    bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(i)=>setState(()=>tab=i),destinations:const [
-      NavigationDestination(icon:Icon(Icons.edit_note),label:'Редактор'),
-      NavigationDestination(icon:Icon(Icons.description_outlined),label:'Страницы'),
-      NavigationDestination(icon:Icon(Icons.gesture),label:'Почерк')
-    ]));
+  @override Widget build(BuildContext context){
+    final platform=Theme.of(context).platform;
+    final mobile=platform==TargetPlatform.android||platform==TargetPlatform.iOS;
+    final keyboard=mobile&&MediaQuery.viewInsetsOf(context).bottom>0;
+    return Scaffold(
+      resizeToAvoidBottomInset:true,
+      appBar:AppBar(
+        title:const Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+          Text('NIGHTWELL STUDIO',style:TextStyle(fontSize:9,fontWeight:FontWeight.w600,letterSpacing:2,color:Colors.white54)),
+          Text('Nightwell Script',style:TextStyle(fontSize:21,fontWeight:FontWeight.w700,letterSpacing:-.8))
+        ]),
+        actions:[Padding(padding:const EdgeInsets.only(right:12),child:IconButton.filledTonal(tooltip:'Сохранить',onPressed:!loaded?null:()async{try{await save();if(mounted)notice('Сохранено');}catch(e){if(mounted)notice('$e');}},icon:const Icon(Icons.save_outlined)))],
+      ),
+      body:NightwellBackground(child:SafeArea(top:false,bottom:false,child:Column(children:[
+        Expanded(child:!loaded?const Center(child:CircularProgressIndicator()):LayoutBuilder(builder:(context,box){
+          if(!mobile&&box.maxWidth>=850)return Row(children:[SizedBox(width:380,child:tab==2?profiles():editor()),Expanded(child:preview())]);
+          return switch(tab){0=>editor(),1=>preview(),_=>profiles()};
+        })),
+        if(keyboard)KeyboardShelf(onDismiss:hideKeyboard),
+        if(!keyboard)SafeArea(top:false,minimum:const EdgeInsets.fromLTRB(16,6,16,12),child:NightwellNavigation(index:tab,onChanged:(i){hideKeyboard();setState(()=>tab=i);})),
+      ]))),
+    );
+  }
 }
 
 class CaptureDialog extends StatefulWidget{
@@ -179,6 +197,7 @@ class _CaptureDialogState extends State<CaptureDialog>{
   Offset norm(Offset p,Size s)=>Offset((p.dx/s.width).clamp(0,1).toDouble(),(p.dy/s.height).clamp(0,1).toDouble());
   @override Widget build(BuildContext context)=>AlertDialog(
     title:Text('Напиши «${widget.char}»'),
+    scrollable:true,
     content:SizedBox(width:320,child:Column(mainAxisSize:MainAxisSize.min,children:[
       const Text('Нижняя линия — базовая. Пиши символ целиком, не выходя за края.'),
       const SizedBox(height:12),
@@ -188,7 +207,7 @@ class _CaptureDialogState extends State<CaptureDialog>{
           onPanStart:(d)=>setState(()=>strokes.add([norm(d.localPosition,size)])),
           onPanUpdate:(d)=>setState((){if(strokes.isNotEmpty)strokes.last.add(norm(d.localPosition,size));}),
           onTapUp:(d)=>setState(()=>strokes.add([norm(d.localPosition,size)])),
-          child:CustomPaint(painter:CapturePainter(strokes)));
+          child:ClipRRect(borderRadius:BorderRadius.circular(12),child:CustomPaint(painter:CapturePainter(strokes))));
       }))
     ])),
     actions:[TextButton(onPressed:strokes.isEmpty?null:()=>setState(()=>strokes.removeLast()),child:const Text('Отменить штрих')),TextButton(onPressed:()=>setState(strokes.clear),child:const Text('Очистить')),FilledButton(onPressed:strokes.isEmpty?null:()=>Navigator.pop(context,strokes),child:const Text('Сохранить'))]);
