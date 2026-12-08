@@ -27,7 +27,7 @@ jobs:
         with:
           channel: stable
       - name: Generate native runner
-        run: flutter create --no-pub --platforms=${{ matrix.platform }} --project-name nightwell_script --org fun.nightwell .
+        run: flutter create --no-pub --platforms=${{ matrix.platform }} --project-name nightwell_script --org com.nightwell .
       - run: flutter pub get
       - run: flutter test
       - name: Windows release

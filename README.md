@@ -15,7 +15,7 @@
 
 Установите Flutter stable и SDK целевой платформы. В корне выполните:
 
-    flutter create --no-pub --platforms=android,ios,windows --project-name nightwell_script --org fun.nightwell .
+    flutter create --no-pub --platforms=android,ios,windows --project-name nightwell_script --org com.nightwell .
     flutter pub get
     flutter test
     flutter run
